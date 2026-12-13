@@ -28,7 +28,9 @@ bin/release verify-assets --tag v1.2.3 --version 1.2.3 --expect .release/assets.
 | `configured` | 检查渠道发布需要的机密和变量,输出 `enabled=true/false`,缺配置不让发布失败 |
 | `gpg-import` | 把环境变量里的 GPG 私钥导入新钥匙环,写出可 source 的 `GNUPGHOME`、`GPG_KEY`、`GPG_PASSPHRASE_FILE` |
 | `publish-copr` | 让 COPR 从标签构建 RPM 并等结果;缺 `COPR_CONFIG` 或 `COPR_PROJECT` 就跳过 |
-| `publish-aur` | 管理 AUR 的 SSH 私钥文件,逐个包调用产品自己的 AUR 脚本;缺 `AUR_SSH_PRIVATE_KEY` 就跳过 |
+| `publish-aur` | 把 PKGBUILD 的新版本推到 AUR 包:写入版本和校验和、在 Arch 容器里生成 `.SRCINFO`、提交推送;`--dry-run` 只生成;缺 `AUR_SSH_PRIVATE_KEY` 就跳过 |
+| `apt-repo` | 用一批 deb 生成已签名的 APT 仓库静态文件(`dists/`、`pool/`、公钥、安装说明首页) |
+| `upload-ppa` | 给源码包签名并用 dput 传到 Launchpad PPA(`--dry-run` 只模拟) |
 | `images` | `build` 和 `push`:按清单构建容器镜像、推版本号和 `latest` 两个标签 |
 
 每个子命令用 `--help` 看参数。期望清单的格式写在 [`cmd/verify-assets.sh`](cmd/verify-assets.sh) 的开头。
@@ -59,4 +61,4 @@ GitHub 上的 [`ci.yml`](.github/workflows/ci.yml) 在每次推送和拉取请�
 
 ## 状态
 
-阶段 1(骨架)和阶段 2(平台无关的资产步骤)已在 `pinshuo-mini` 的发布里用上。阶段 3 的通用逻辑(`fetch-assets`、`configured`、`gpg-import`、`publish-copr`、`publish-aur`、`images`)已实现并有测试,但还没有在真实发布里跑过;它们依赖真实的机密,只有带标签的发布才会执行。Launchpad PPA 和 APT 仓库的构建、签名脚本仍在产品仓库里,由 `gpg-import`、`fetch-assets` 提供公共部分。首个使用方是 [`pinshuo-mini`](https://github.com/Pinshuo-org/pinshuo-mini)。
+阶段 1 到 3 的通用逻辑都已移到这里,并在 `pinshuo-mini` 的发布里用上。产品相关的值(包名、PKGBUILD 路径、源码包地址、仓库的 Origin 等)都是命令行参数,产品仓库里只剩真正属于它的构建脚本(各平台的打包、PPA 源码包的生成)。渠道发布命令(`images`、`publish-copr`、`publish-aur`、`apt-repo`、`upload-ppa`)依赖真实的机密,只有带标签的发布才会执行,还没有在真实发布里跑过;`apt-repo` 与原来产品里的脚本做过逐文件对比,输出一致。首个使用方是 [`pinshuo-mini`](https://github.com/Pinshuo-org/pinshuo-mini)。

@@ -102,6 +102,7 @@ expect_fail "upload: empty dir fails" "$release" upload-assets --tag v1.2.3 --di
 # ---- stage 3: channel helpers (假工具放在 $tmp/bin,调用记录在 $tmp/calls) ----
 mkdir -p "$tmp/bin"
 calls="$tmp/calls"
+mkdir -p "$tmp/aurrepos" "$tmp/empty"
 for tool in pipx copr-cli; do
   printf '#!/usr/bin/env bash\necho "%s $*" >>"%s"\n' "$tool" "$calls" >"$tmp/bin/$tool"
 done
@@ -130,20 +131,61 @@ login = abc" COPR_PROJECT=owner/proj PATH="$tmp/bin:$PATH" "$release" publish-co
 grep -qx 'copr-cli buildscm --clone-url https://x/y.git --commit v1.2.3 --type git --method make_srpm --spec p.spec owner/proj' "$calls" && ok "copr: copr-cli arguments" || { bad "copr: copr-cli arguments"; cat "$calls"; }
 [ "$(stat -c %a "$tmp/home/.config/copr")" = 600 ] && grep -q '^login = abc' "$tmp/home/.config/copr" && ok "copr: config written with mode 600" || bad "copr: config written with mode 600"
 
-# publish-aur
-cat >"$tmp/aur.sh" <<AURSCRIPT
+# publish-aur(podman、curl、git 都是假的或带记录的包装;AUR 用本地裸仓库代替)
+mkdir -p "$tmp/aurbin"
+cat >"$tmp/aurbin/podman" <<PODMAN
 #!/usr/bin/env bash
-key=""; for ((i=1;i<=\$#;i++)); do [ "\${!i}" = --ssh-key ] && { j=\$((i+1)); key=\${!j}; }; done
-echo "aur \$* keycontent=\$(cat "\$key") mode=\$(stat -c %a "\$key")" >>"$calls"
-echo "\$key" >"$tmp/aur.keypath"
-AURSCRIPT
-chmod +x "$tmp/aur.sh"
+echo "podman \$*" >>"$calls"
+for a in "\$@"; do
+  case "\$a" in *:/pkg) printf 'pkgbase = stub\n' >"\${a%:/pkg}/.SRCINFO" ;; esac
+done
+PODMAN
+cat >"$tmp/aurbin/curl" <<CURL
+#!/usr/bin/env bash
+echo "curl \$*" >>"$calls"
+out=""; for ((i=1;i<=\$#;i++)); do [ "\${!i}" = -o ] && { j=\$((i+1)); out=\${!j}; }; done
+printf 'tarball-bytes' >"\$out"
+CURL
+cat >"$tmp/aurbin/git" <<GIT
+#!/usr/bin/env bash
+if [ -n "\${GIT_SSH_COMMAND:-}" ]; then
+  keyfile=\$(sed -n 's/.* -i \([^ ]*\) .*/\1/p' <<<"\$GIT_SSH_COMMAND")
+  echo "gitkey \$1 mode=\$(stat -c %a "\$keyfile") content=\$(cat "\$keyfile")" >>"$calls"
+  echo "\$keyfile" >"$tmp/aur.keypath"
+fi
+exec $(command -v git) "\$@"
+GIT
+chmod +x "$tmp"/aurbin/*
+aurstubs() { PATH="$tmp/aurbin:$PATH" "$@"; }
+printf "pkgname=demo\npkgver=0.0.0\npkgrel=7\nsha256sums=('SKIP')\n" >"$tmp/PKGBUILD.a"
+printf "pkgname=demo-ibus\npkgver=0.0.0\npkgrel=7\nsha256sums=('SKIP')\n" >"$tmp/PKGBUILD.b"
+tarsum="$(printf 'tarball-bytes' | sha256sum | awk '{print $1}')"
+aurargs=(publish-aur --version 1.2.3 --source-url 'https://example.invalid/v{version}.tar.gz' --package demo="$tmp/PKGBUILD.a" --package demo-ibus="$tmp/PKGBUILD.b" --work "$tmp/aurwork")
+
 : >"$calls"
-expect_ok "aur: unset key is skipped" env -u AUR_SSH_PRIVATE_KEY "$release" publish-aur --script "$tmp/aur.sh" --version 1.2.3 --package fcitx5
+expect_ok "aur: dry run needs no key" env -u AUR_SSH_PRIVATE_KEY PATH="$tmp/aurbin:$PATH" "$release" "${aurargs[@]}" --dry-run
+grep -q '^pkgver=1.2.3$' "$tmp/aurwork/demo/PKGBUILD" && grep -q '^pkgrel=1$' "$tmp/aurwork/demo-ibus/PKGBUILD" \
+  && grep -q "^sha256sums=('$tarsum')\$" "$tmp/aurwork/demo-ibus/PKGBUILD" && [ -f "$tmp/aurwork/demo/.SRCINFO" ] \
+  && ok "aur: PKGBUILD stamped and .SRCINFO written" || { bad "aur: PKGBUILD stamped and .SRCINFO written"; cat "$tmp/aurwork/demo/PKGBUILD"; }
+[ "$(grep -c '^curl ' "$calls")" = 1 ] && grep -q 'curl .* https://example.invalid/v1.2.3.tar.gz' "$calls" && ok "aur: source downloaded once from the substituted URL" || { bad "aur: source downloaded once from the substituted URL"; cat "$calls"; }
+grep -q '^pkgver=0.0.0$' "$tmp/PKGBUILD.a" && ok "aur: repository PKGBUILD untouched" || bad "aur: repository PKGBUILD untouched"
+: >"$calls"
+expect_ok "aur: unset key is skipped" env -u AUR_SSH_PRIVATE_KEY PATH="$tmp/aurbin:$PATH" "$release" "${aurargs[@]}" --git-name bot --git-email bot@example.invalid
 [ ! -s "$calls" ] && ok "aur: nothing ran when skipped" || bad "aur: nothing ran when skipped"
-expect_ok "aur: runs each package" env AUR_SSH_PRIVATE_KEY=SECRETKEY "$release" publish-aur --script "$tmp/aur.sh" --version 1.2.3 --package fcitx5 --package ibus
-[ "$(grep -c '^aur ' "$calls")" = 2 ] && grep -q -- '--package ibus --version 1.2.3 --ssh-key .* --push keycontent=SECRETKEY mode=600' "$calls" && ok "aur: arguments, key content and mode" || { bad "aur: arguments, key content and mode"; cat "$calls"; }
+expect_fail "aur: pushing needs a committer" env AUR_SSH_PRIVATE_KEY=K PATH="$tmp/aurbin:$PATH" "$release" "${aurargs[@]}"
+expect_fail "aur: malformed --package rejected" "$release" publish-aur --version 1.2.3 --source-url x --package nofile --dry-run
+expect_fail "aur: missing PKGBUILD rejected" "$release" publish-aur --version 1.2.3 --source-url x --package demo="$tmp/none" --dry-run
+expect_fail "aur: bad version rejected" "$release" publish-aur --version 1.2 --source-url x --package demo="$tmp/PKGBUILD.a" --dry-run
+for p in demo demo-ibus; do git init -q --bare -b master "$tmp/aurrepos/$p.git"; done
+expect_ok "aur: push" env AUR_SSH_PRIVATE_KEY=SECRETKEY PATH="$tmp/aurbin:$PATH" "$release" "${aurargs[@]}" --git-name "Rel Bot" --git-email bot@example.invalid --aur-url "file://$tmp/aurrepos"
+grep -q 'gitkey clone mode=600 content=SECRETKEY' "$calls" && ok "aur: key file mode 600 with the key" || { bad "aur: key file mode 600 with the key"; cat "$calls"; }
 [ ! -e "$(cat "$tmp/aur.keypath")" ] && ok "aur: key file removed afterwards" || bad "aur: key file removed afterwards"
+[ "$(git -C "$tmp/aurrepos/demo-ibus.git" log master --format='%an <%ae> %s')" = "Rel Bot <bot@example.invalid> Update to 1.2.3" ] \
+  && git -C "$tmp/aurrepos/demo.git" show master:PKGBUILD | grep -q '^pkgver=1.2.3$' \
+  && git -C "$tmp/aurrepos/demo.git" show master:.SRCINFO | grep -q 'pkgbase = stub' && ok "aur: both packages committed to their AUR repositories" || bad "aur: both packages committed to their AUR repositories"
+expect_ok "aur: unchanged push" env AUR_SSH_PRIVATE_KEY=SECRETKEY PATH="$tmp/aurbin:$PATH" "$release" "${aurargs[@]}" --git-name "Rel Bot" --git-email bot@example.invalid --aur-url "file://$tmp/aurrepos"
+expect_out "aur: reports up to date" "already up to date"
+[ "$(git -C "$tmp/aurrepos/demo.git" rev-list --count master)" = 1 ] && ok "aur: no second commit when unchanged" || bad "aur: no second commit when unchanged"
 
 # gpg-import(需要本机有 gpg)
 if command -v gpg >/dev/null; then
@@ -185,6 +227,62 @@ echo orig >"$tmp/orig.tar.xz"
 expect_ok "upload: single file" "$release" upload-assets --tag v1.2.0 --file "$tmp/orig.tar.xz"
 [ -f "$FAKE_RELEASES/v1.2.0/orig.tar.xz" ] && ok "upload: single file arrived" || bad "upload: single file arrived"
 expect_fail "upload: missing file fails" "$release" upload-assets --tag v1.2.0 --file "$tmp/nope"
+
+# upload-ppa(debsign、dput 是假的,gpg 用真的但不会被调用)
+for tool in debsign dput; do
+  printf '#!/usr/bin/env bash\necho "%s $*" >>"%s"\n' "$tool" "$calls" >"$tmp/bin/$tool"
+  chmod +x "$tmp/bin/$tool"
+done
+mkdir -p "$tmp/ppa"
+touch "$tmp/ppa/demo_1.2.3-1~resolute1_source.changes" "$tmp/ppa/demo_1.2.3-1~noble1_source.changes" "$tmp/ppa/other_9_source.changes"
+: >"$calls"
+expect_ok "ppa: signs and uploads each changes file of the source" withstubs "$release" upload-ppa --ppa ppa:owner/name --key ABCD --dir "$tmp/ppa" --source demo --passphrase-file "$tmp/pf"
+[ "$(grep -c '^debsign ' "$calls")" = 2 ] && [ "$(grep -c '^dput ppa:owner/name ' "$calls")" = 2 ] && ! grep -q other_9 "$calls" && ok "ppa: only the named source, once each" || { bad "ppa: only the named source, once each"; cat "$calls"; }
+grep -q -- "^debsign --no-conf -S -kABCD -pgpg --batch --pinentry-mode loopback --passphrase-file $tmp/pf " "$calls" && ok "ppa: debsign arguments" || { bad "ppa: debsign arguments"; cat "$calls"; }
+: >"$calls"
+expect_ok "ppa: dry run simulates" withstubs "$release" upload-ppa --ppa ppa:owner/name --key ABCD --dir "$tmp/ppa" --source demo --dry-run
+grep -q '^dput --simulate ppa:owner/name ' "$calls" && ok "ppa: dput --simulate" || bad "ppa: dput --simulate"
+expect_fail "ppa: bad target rejected" withstubs "$release" upload-ppa --ppa owner/name --key ABCD --dir "$tmp/ppa" --source demo
+expect_fail "ppa: no matching changes fails" withstubs "$release" upload-ppa --ppa ppa:owner/name --key ABCD --dir "$tmp/ppa" --source nothing
+expect_fail "ppa: --source is required" withstubs "$release" upload-ppa --ppa ppa:owner/name --key ABCD --dir "$tmp/ppa"
+
+# apt-repo(需要 apt-ftparchive、dpkg-deb、gpg;本机没有就跳过)
+if command -v apt-ftparchive >/dev/null && command -v dpkg-deb >/dev/null && command -v gpg >/dev/null; then
+  mkdir -p "$tmp/debs2"
+  for p in demo-fcitx5 demo-ibus; do
+    mkdir -p "$tmp/pkgtree/$p/DEBIAN"
+    printf 'Package: %s\nVersion: 1.2.3\nArchitecture: amd64\nMaintainer: t <t@example.invalid>\nDescription: test\n' "$p" >"$tmp/pkgtree/$p/DEBIAN/control"
+    dpkg-deb --build "$tmp/pkgtree/$p" "$tmp/debs2/${p}_1.2.3_amd64.deb" >/dev/null
+  done
+  gh3="$(mktemp -d)"
+  chmod 700 "$gh3"
+  export GNUPGHOME="$gh3"
+  gpg --batch --quiet --passphrase '' --quick-generate-key "apt-test@example.invalid" default default never 2>/dev/null
+  aptkey="$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')"
+  expect_ok "apt-repo: builds the repository" "$release" apt-repo --debs "$tmp/debs2" --out "$tmp/site" --key "$aptkey" --pool demo --origin Demo \
+    --base-url https://example.invalid/apt --note "Debian 13 or later, amd64." --install 'sudo apt install demo-fcitx5   # fcitx5' --install 'sudo apt install demo-ibus'
+  [ "$(ls "$tmp/site/pool/main/d/demo/" | wc -l)" = 2 ] && ok "apt-repo: debs under pool/main/<initial>/<pool>" || bad "apt-repo: debs under pool/main/<initial>/<pool>"
+  grep -qx 'Origin: Demo' "$tmp/site/dists/stable/Release" && grep -qx 'Label: Demo' "$tmp/site/dists/stable/Release" && grep -qx 'Description: Demo packages' "$tmp/site/dists/stable/Release" \
+    && grep -qx 'Architectures: amd64' "$tmp/site/dists/stable/Release" && ok "apt-repo: Release fields" || { bad "apt-repo: Release fields"; cat "$tmp/site/dists/stable/Release"; }
+  grep -c '^Package: demo-' "$tmp/site/dists/stable/main/binary-amd64/Packages" | grep -qx 2 && ok "apt-repo: Packages lists both" || bad "apt-repo: Packages lists both"
+  gpg --batch --verify "$tmp/site/dists/stable/InRelease" >/dev/null 2>&1 && gpg --batch --verify "$tmp/site/dists/stable/Release.gpg" "$tmp/site/dists/stable/Release" >/dev/null 2>&1 \
+    && ok "apt-repo: InRelease and Release.gpg verify" || bad "apt-repo: InRelease and Release.gpg verify"
+  [ -s "$tmp/site/demo-archive-keyring.gpg" ] && [ -s "$tmp/site/demo-archive-keyring.asc" ] && [ -f "$tmp/site/.nojekyll" ] && ok "apt-repo: default keyring names and .nojekyll" || bad "apt-repo: default keyring names and .nojekyll"
+  idx="$tmp/site/index.html"
+  grep -q '<title>Demo APT repository</title>' "$idx" && grep -q '<p>Debian 13 or later, amd64.</p>' "$idx" \
+    && grep -qF 'curl -fsSL https://example.invalid/apt/demo-archive-keyring.gpg | sudo tee /usr/share/keyrings/demo-archive-keyring.gpg &gt;/dev/null' "$idx" \
+    && grep -qF 'echo "deb [signed-by=/usr/share/keyrings/demo-archive-keyring.gpg] https://example.invalid/apt stable main" | sudo tee /etc/apt/sources.list.d/demo.list' "$idx" \
+    && grep -qx 'sudo apt install demo-fcitx5   # fcitx5' "$idx" && grep -qx 'sudo apt install demo-ibus' "$idx" && ok "apt-repo: index.html instructions" || { bad "apt-repo: index.html instructions"; cat "$idx"; }
+  expect_fail "apt-repo: non-empty output directory rejected" "$release" apt-repo --debs "$tmp/debs2" --out "$tmp/site" --key "$aptkey" --pool demo --origin Demo
+  expect_fail "apt-repo: empty debs directory rejected" "$release" apt-repo --debs "$tmp/empty" --out "$tmp/site2" --key "$aptkey" --pool demo --origin Demo
+  expect_fail "apt-repo: --pool is required" "$release" apt-repo --debs "$tmp/debs2" --out "$tmp/site3" --key "$aptkey" --origin Demo
+  expect_ok "apt-repo: custom names" "$release" apt-repo --debs "$tmp/debs2" --out "$tmp/site4" --key "$aptkey" --pool demo --origin Demo --label L --description D --list-name lst --keyring-name kr
+  [ -s "$tmp/site4/kr.gpg" ] && grep -qx 'Label: L' "$tmp/site4/dists/stable/Release" && grep -q 'sources.list.d/lst.list' "$tmp/site4/index.html" && ok "apt-repo: label, list and keyring overrides" || bad "apt-repo: label, list and keyring overrides"
+  unset GNUPGHOME
+  rm -rf "$gh3"
+else
+  echo "skip apt-repo tests (no apt-ftparchive/dpkg-deb)"
+fi
 
 # images
 cat >"$tmp/images.conf" <<MANIFEST

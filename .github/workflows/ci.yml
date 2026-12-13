@@ -26,6 +26,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      # apt-repo 的测试要 apt-ftparchive 和 dpkg-deb;缺了测试会跳过,所以这里确保装上。
+      - name: tools for the apt-repo tests
+        run: sudo apt-get install -y -qq --no-install-recommends apt-utils >/dev/null
       - name: shellcheck
         run: shellcheck -x bin/release lib/*.sh cmd/*.sh tests/run.sh
       - name: tests
