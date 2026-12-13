@@ -57,7 +57,7 @@ tests/run.sh                                            # 全部测试
 shellcheck -x bin/release lib/*.sh cmd/*.sh tests/run.sh
 ```
 
-GitHub 上的 [`ci.yml`](.github/workflows/ci.yml) 在每次推送和拉取请求时跑同样两条命令。
+GitHub 上的 [`ci.yml`](.github/workflows/ci.yml) 在推送到 `main`、每个拉取请求和手动触发时跑同样两条命令。
 
 ## 状态
 
