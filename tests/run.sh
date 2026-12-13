@@ -84,6 +84,7 @@ cat >"$tmp/expect.txt" <<'EOF'
 literal | installer | demo-{version}-setup.exe
 literal | checksums | SHA256SUMS
 regex   | rpm       | ^demo-{version_re}-[0-9]+[.]x86_64[.]rpm$
+regex   | quoted    | ^demo-{version_re}-(setup|x)[.]exe$|["']
 EOF
 mkdir -p "$tmp/rel"
 echo e >"$tmp/rel/demo-1.2.3-setup.exe"; echo r >"$tmp/rel/demo-1.2.3-1.x86_64.rpm"

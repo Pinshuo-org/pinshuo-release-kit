@@ -41,14 +41,20 @@ host_release_summary "$tag"
 names="$(host_asset_names "$tag")"
 echo "$names"
 
+trim() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  printf '%s' "${s%"${s##*[![:space:]]}"}"
+}
+
 version_re="${version//./[.]}"
 missing=0
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in '' | '#'*) continue ;; esac
   IFS='|' read -r kind label pattern <<<"$line"
-  kind="$(echo "$kind" | xargs)"
-  label="$(echo "$label" | xargs)"
-  pattern="$(echo "$pattern" | xargs)"
+  kind="$(trim "$kind")"
+  label="$(trim "$label")"
+  pattern="$(trim "$pattern")"
   pattern="${pattern//\{version_re\}/$version_re}"
   pattern="${pattern//\{version\}/$version}"
   case "$kind" in
