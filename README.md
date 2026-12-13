@@ -49,6 +49,8 @@ tests/run.sh                                            # 全部测试
 shellcheck -x bin/release lib/*.sh cmd/*.sh tests/run.sh
 ```
 
+GitHub 上的 [`ci.yml`](.github/workflows/ci.yml) 在每次推送和拉取请求时跑同样两条命令。
+
 ## 状态
 
 阶段 1(骨架)和阶段 2(`meta`、`collect-assets`、`stamp-version`、`checksums`、`upload-assets`、`verify-assets`)已完成。渠道发布(COPR、AUR、APT 仓库、Launchpad PPA、容器镜像)还没有迁入。首个使用方是 [`pinshuo-mini`](https://github.com/Pinshuo-org/pinshuo-mini)。

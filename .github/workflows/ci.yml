@@ -1,0 +1,32 @@
+# 发布工具的检查:shellcheck 加本地测试(用假适配层,不联网,不需要 gh)。
+# 每次推送到 main、每个拉取请求、手动触发各跑一遍。
+# 工作流只在 GitHub 上跑(github.server_url 判断),中转库(Gitea)不跑。
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: shellcheck and tests
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: shellcheck -x bin/release lib/*.sh cmd/*.sh tests/run.sh
+      - name: tests
+        run: tests/run.sh
