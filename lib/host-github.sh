@@ -9,6 +9,7 @@
 #   host_asset_names TAG             每行打印一个资产名
 #   host_asset_download TAG DIR PATTERN...   把匹配的资产下载到 DIR(同名覆盖)
 #   host_asset_upload TAG FILE...    上传文件到发布(同名替换)
+#   host_release_tags                每行打印一个已正式发布(非草稿、非预发布)的标签,新的在前
 #
 # gh 用 GH_TOKEN 登录,用 GH_REPO 决定仓库(owner/name)。
 
@@ -39,4 +40,9 @@ host_asset_upload() {
   local tag="$1"
   shift
   gh release upload "$tag" "$@" --clobber
+}
+
+host_release_tags() {
+  gh release list --limit 200 --json tagName,isDraft,isPrerelease \
+    --jq '.[] | select(.isDraft | not) | select(.isPrerelease | not) | .tagName'
 }

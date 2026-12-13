@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 本地测试:用假适配层(lib/host-fake.sh)跑每个子命令的成功和失败情形。不联网,不需要 gh。
 # 用法: tests/run.sh
-# shellcheck disable=SC2015  # ok/bad 不会失败,A && ok || bad 是有意的写法
+# shellcheck disable=SC2015,SC1091,SC2012  # ok/bad 不会失败;动态 source 和 ls 在测试里无害
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -98,6 +98,110 @@ echo tampered >"$FAKE_RELEASES/v1.2.3/demo-1.2.3-setup.exe"
 expect_fail "verify: tampered asset fails checksum" "$release" verify-assets --tag v1.2.3 --version 1.2.3 --expect "$tmp/expect.txt" \
   --checksums SHA256SUMS --download '*.exe' --download '*.rpm' --download SHA256SUMS --work "$tmp/dl2"
 expect_fail "upload: empty dir fails" "$release" upload-assets --tag v1.2.3 --dir "$tmp/empty"
+
+# ---- stage 3: channel helpers (假工具放在 $tmp/bin,调用记录在 $tmp/calls) ----
+mkdir -p "$tmp/bin"
+calls="$tmp/calls"
+for tool in pipx copr-cli; do
+  printf '#!/usr/bin/env bash\necho "%s $*" >>"%s"\n' "$tool" "$calls" >"$tmp/bin/$tool"
+done
+cat >"$tmp/bin/podman" <<PODMAN
+#!/usr/bin/env bash
+echo "podman \$*" >>"$calls"
+if [[ "\$*" == *--password-stdin* ]]; then echo "stdin=\$(cat)" >>"$calls"; fi
+PODMAN
+chmod +x "$tmp"/bin/*
+withstubs() { PATH="$tmp/bin:$PATH" "$@"; }
+
+# configured
+out="$("$release" configured --label "demo channel" A_UNSET_VAR 2>/dev/null)"
+[ "$out" = "enabled=false" ] && ok "configured: missing var disables" || bad "configured: missing var disables"
+out="$(A_SET=1 B_SET=2 "$release" configured --label "demo channel" A_SET B_SET 2>/dev/null)"
+[ "$out" = "enabled=true" ] && ok "configured: all set enables" || bad "configured: all set enables"
+expect_ok "configured: missing var still exits 0" "$release" configured --label "demo channel" A_UNSET_VAR
+expect_out "configured: notice names the variable" "A_UNSET_VAR is not set; skipping demo channel"
+
+# publish-copr
+: >"$calls"
+expect_ok "copr: unset config is skipped" env -u COPR_CONFIG -u COPR_PROJECT "$release" publish-copr --clone-url https://x/y.git --commit v1.2.3 --spec p.spec
+[ ! -s "$calls" ] && ok "copr: nothing ran when skipped" || bad "copr: nothing ran when skipped"
+expect_ok "copr: submits the build" env HOME="$tmp/home" COPR_CONFIG="[copr-cli]
+login = abc" COPR_PROJECT=owner/proj PATH="$tmp/bin:$PATH" "$release" publish-copr --clone-url https://x/y.git --commit v1.2.3 --spec p.spec
+grep -qx 'copr-cli buildscm --clone-url https://x/y.git --commit v1.2.3 --type git --method make_srpm --spec p.spec owner/proj' "$calls" && ok "copr: copr-cli arguments" || { bad "copr: copr-cli arguments"; cat "$calls"; }
+[ "$(stat -c %a "$tmp/home/.config/copr")" = 600 ] && grep -q '^login = abc' "$tmp/home/.config/copr" && ok "copr: config written with mode 600" || bad "copr: config written with mode 600"
+
+# publish-aur
+cat >"$tmp/aur.sh" <<AURSCRIPT
+#!/usr/bin/env bash
+key=""; for ((i=1;i<=\$#;i++)); do [ "\${!i}" = --ssh-key ] && { j=\$((i+1)); key=\${!j}; }; done
+echo "aur \$* keycontent=\$(cat "\$key") mode=\$(stat -c %a "\$key")" >>"$calls"
+echo "\$key" >"$tmp/aur.keypath"
+AURSCRIPT
+chmod +x "$tmp/aur.sh"
+: >"$calls"
+expect_ok "aur: unset key is skipped" env -u AUR_SSH_PRIVATE_KEY "$release" publish-aur --script "$tmp/aur.sh" --version 1.2.3 --package fcitx5
+[ ! -s "$calls" ] && ok "aur: nothing ran when skipped" || bad "aur: nothing ran when skipped"
+expect_ok "aur: runs each package" env AUR_SSH_PRIVATE_KEY=SECRETKEY "$release" publish-aur --script "$tmp/aur.sh" --version 1.2.3 --package fcitx5 --package ibus
+[ "$(grep -c '^aur ' "$calls")" = 2 ] && grep -q -- '--package ibus --version 1.2.3 --ssh-key .* --push keycontent=SECRETKEY mode=600' "$calls" && ok "aur: arguments, key content and mode" || { bad "aur: arguments, key content and mode"; cat "$calls"; }
+[ ! -e "$(cat "$tmp/aur.keypath")" ] && ok "aur: key file removed afterwards" || bad "aur: key file removed afterwards"
+
+# gpg-import(需要本机有 gpg)
+if command -v gpg >/dev/null; then
+  gh1="$(mktemp -d)"
+  chmod 700 "$gh1"
+  GNUPGHOME="$gh1" gpg --batch --quiet --passphrase '' --quick-generate-key "kit-test@example.invalid" default default never 2>/dev/null
+  armored="$(GNUPGHOME="$gh1" gpg --batch --armor --export-secret-keys)"
+  want="$(GNUPGHOME="$gh1" gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')"
+  gh2="$tmp/gnupg-new"
+  expect_ok "gpg-import: imports the key" env KEY_VAR="$armored" PASS_VAR=hunter2 "$release" gpg-import --key-env KEY_VAR --pass-env PASS_VAR --home "$gh2" --env-file "$tmp/gpg.env"
+  got_key="$(. "$tmp/gpg.env"; echo "$GPG_KEY")"
+  got_home="$(. "$tmp/gpg.env"; echo "$GNUPGHOME")"
+  got_pass="$(. "$tmp/gpg.env"; echo "$GPG_PASSPHRASE_FILE")"
+  [ "$got_key" = "$want" ] && [ "$got_home" = "$gh2" ] && ok "gpg-import: env file has home and fingerprint" || bad "gpg-import: env file has home and fingerprint"
+  [ "$(stat -c %a "$got_pass")" = 600 ] && [ "$(cat "$got_pass")" = hunter2 ] && ok "gpg-import: passphrase file mode 600" || bad "gpg-import: passphrase file mode 600"
+  expect_ok "gpg-import: no passphrase gives empty path" env KEY_VAR="$armored" "$release" gpg-import --key-env KEY_VAR --home "$tmp/gnupg-nopass" --env-file "$tmp/gpg2.env"
+  [ -z "$(. "$tmp/gpg2.env"; echo "$GPG_PASSPHRASE_FILE")" ] && ok "gpg-import: empty passphrase path" || bad "gpg-import: empty passphrase path"
+  expect_fail "gpg-import: empty key variable fails" env KEY_VAR= "$release" gpg-import --key-env KEY_VAR --home "$tmp/gnupg-x" --env-file "$tmp/gpg3.env"
+  rm -rf "$gh1"
+else
+  echo "skip gpg-import tests (no gpg)"
+fi
+
+# fetch-assets 和 upload-assets --file
+export FAKE_RELEASES="$tmp/releases3"
+mkdir -p "$FAKE_RELEASES"/{v1.0.0,v1.1.0,v1.2.0,v2.0.0,v3.0.0-rc1}
+echo a >"$FAKE_RELEASES/v1.0.0/p_1.0.0_amd64.deb"
+echo b >"$FAKE_RELEASES/v1.1.0/p_1.1.0_amd64.deb"
+echo c >"$FAKE_RELEASES/v2.0.0/p_2.0.0_amd64.deb"
+touch "$FAKE_RELEASES/v2.0.0/.draft"
+echo d >"$FAKE_RELEASES/v3.0.0-rc1/p_3.0.0_amd64.deb"
+touch "$FAKE_RELEASES/v3.0.0-rc1/.prerelease"
+echo x >"$FAKE_RELEASES/v1.2.0/readme.txt"
+expect_ok "fetch: all published" "$release" fetch-assets --dir "$tmp/debs" --pattern 'p_*.deb' --all-published
+[ "$(ls "$tmp/debs" | sort | tr '\n' ' ')" = "p_1.0.0_amd64.deb p_1.1.0_amd64.deb " ] && ok "fetch: drafts and pre-releases excluded" || { bad "fetch: drafts and pre-releases excluded"; ls "$tmp/debs"; }
+expect_ok "fetch: one tag, nothing matching is fine" "$release" fetch-assets --dir "$tmp/one" --pattern 'zzz*' --tag v1.2.0
+expect_fail "fetch: needs --tag or --all-published" "$release" fetch-assets --dir "$tmp/two" --pattern 'p_*.deb'
+echo orig >"$tmp/orig.tar.xz"
+expect_ok "upload: single file" "$release" upload-assets --tag v1.2.0 --file "$tmp/orig.tar.xz"
+[ -f "$FAKE_RELEASES/v1.2.0/orig.tar.xz" ] && ok "upload: single file arrived" || bad "upload: single file arrived"
+expect_fail "upload: missing file fails" "$release" upload-assets --tag v1.2.0 --file "$tmp/nope"
+
+# images
+cat >"$tmp/images.conf" <<MANIFEST
+# name | containerfile | licenses
+svc-a | a/Containerfile | Apache-2.0 AND CC-BY-4.0
+svc-b | b/Containerfile | GPL-3.0-or-later
+MANIFEST
+: >"$calls"
+expect_ok "images: build" withstubs "$release" images build --manifest "$tmp/images.conf" --version 1.2.3 --registry ghcr.io/org --source-url https://github.com/org/repo --context .
+if grep -qF 'podman build -f a/Containerfile --label org.opencontainers.image.source=https://github.com/org/repo --label org.opencontainers.image.version=1.2.3 --label org.opencontainers.image.licenses=Apache-2.0 AND CC-BY-4.0 -t ghcr.io/org/svc-a:1.2.3 .' "$calls" \
+  && grep -qF -- '-t ghcr.io/org/svc-b:1.2.3 .' "$calls"; then ok "images: build arguments and order"; else bad "images: build arguments and order"; cat "$calls"; fi
+: >"$calls"
+expect_ok "images: push with login" env REGISTRY_USER=bot REGISTRY_TOKEN=tok PATH="$tmp/bin:$PATH" "$release" images push --manifest "$tmp/images.conf" --version 1.2.3 --registry ghcr.io/org --login-host ghcr.io
+if grep -qx 'podman login ghcr.io -u bot --password-stdin' "$calls" && grep -qx 'stdin=tok' "$calls"; then ok "images: login uses stdin"; else bad "images: login uses stdin"; cat "$calls"; fi
+if [ "$(grep -c '^podman push ' "$calls")" = 4 ] && grep -qx 'podman tag ghcr.io/org/svc-b:1.2.3 ghcr.io/org/svc-b:latest' "$calls"; then ok "images: push version and latest"; else bad "images: push version and latest"; cat "$calls"; fi
+expect_fail "images: login without credentials fails" env -u REGISTRY_USER -u REGISTRY_TOKEN PATH="$tmp/bin:$PATH" "$release" images push --manifest "$tmp/images.conf" --version 1.2.3 --registry ghcr.io/org --login-host ghcr.io
+expect_fail "images: bad mode" "$release" images explode
 
 # ---- entry ----
 expect_ok "entry: help lists subcommands" "$release" help

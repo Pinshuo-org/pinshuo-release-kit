@@ -37,3 +37,18 @@ load_host() {
 print_usage() {
   sed -n '3,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$1"
 }
+
+# require_env LABEL VAR... :这些环境变量都非空返回 0;缺了就打一条通知并返回 1。
+# 渠道发布命令用它实现"缺机密或变量就跳过,不让整个发布失败"。
+require_env() {
+  local label="$1"
+  shift
+  local v missing=()
+  for v in "$@"; do
+    [ -n "${!v-}" ] || missing+=("$v")
+  done
+  if [ "${#missing[@]}" -gt 0 ]; then
+    notice "${missing[*]} is not set; skipping $label"
+    return 1
+  fi
+}

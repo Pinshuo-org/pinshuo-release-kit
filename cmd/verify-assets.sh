@@ -48,7 +48,7 @@ trim() {
 }
 
 version_re="${version//./[.]}"
-missing=0
+absent=0
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in '' | '#'*) continue ;; esac
   IFS='|' read -r kind label pattern <<<"$line"
@@ -58,12 +58,12 @@ while IFS= read -r line || [ -n "$line" ]; do
   pattern="${pattern//\{version_re\}/$version_re}"
   pattern="${pattern//\{version\}/$version}"
   case "$kind" in
-    literal) grep -qxF -- "$pattern" <<<"$names" || { err "Release $tag is missing $label: $pattern"; missing=1; } ;;
-    regex) grep -qE -- "$pattern" <<<"$names" || { err "Release $tag is missing $label (/$pattern/)"; missing=1; } ;;
+    literal) grep -qxF -- "$pattern" <<<"$names" || { err "Release $tag is missing $label: $pattern"; absent=1; } ;;
+    regex) grep -qE -- "$pattern" <<<"$names" || { err "Release $tag is missing $label (/$pattern/)"; absent=1; } ;;
     *) die "verify-assets: unknown kind '$kind' in $expect" ;;
   esac
 done <"$expect"
-[ "$missing" = 0 ] || exit 1
+[ "$absent" = 0 ] || exit 1
 
 if [ -n "$checksums" ]; then
   [ "${#downloads[@]}" -gt 0 ] || die "verify-assets: --checksums needs at least one --download"

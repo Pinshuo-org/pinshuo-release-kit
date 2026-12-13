@@ -24,6 +24,12 @@ bin/release verify-assets --tag v1.2.3 --version 1.2.3 --expect .release/assets.
 | `checksums` | 为一组文件生成 `SHA256SUMS`,某个模式没匹配到就失败 |
 | `upload-assets` | 把目录里的文件挂到发布上 |
 | `verify-assets` | 按期望清单核对发布上的资产名,并校验下载文件的 `SHA256SUMS` |
+| `fetch-assets` | 把发布上匹配的资产下载到目录(单个发布或所有已发布的),没有匹配也不失败 |
+| `configured` | 检查渠道发布需要的机密和变量,输出 `enabled=true/false`,缺配置不让发布失败 |
+| `gpg-import` | 把环境变量里的 GPG 私钥导入新钥匙环,写出可 source 的 `GNUPGHOME`、`GPG_KEY`、`GPG_PASSPHRASE_FILE` |
+| `publish-copr` | 让 COPR 从标签构建 RPM 并等结果;缺 `COPR_CONFIG` 或 `COPR_PROJECT` 就跳过 |
+| `publish-aur` | 管理 AUR 的 SSH 私钥文件,逐个包调用产品自己的 AUR 脚本;缺 `AUR_SSH_PRIVATE_KEY` 就跳过 |
+| `images` | `build` 和 `push`:按清单构建容器镜像、推版本号和 `latest` 两个标签 |
 
 每个子命令用 `--help` 看参数。期望清单的格式写在 [`cmd/verify-assets.sh`](cmd/verify-assets.sh) 的开头。
 
@@ -53,4 +59,4 @@ GitHub 上的 [`ci.yml`](.github/workflows/ci.yml) 在每次推送和拉取请�
 
 ## 状态
 
-阶段 1(骨架)和阶段 2(`meta`、`collect-assets`、`stamp-version`、`checksums`、`upload-assets`、`verify-assets`)已完成。渠道发布(COPR、AUR、APT 仓库、Launchpad PPA、容器镜像)还没有迁入。首个使用方是 [`pinshuo-mini`](https://github.com/Pinshuo-org/pinshuo-mini)。
+阶段 1(骨架)和阶段 2(平台无关的资产步骤)已在 `pinshuo-mini` 的发布里用上。阶段 3 的通用逻辑(`fetch-assets`、`configured`、`gpg-import`、`publish-copr`、`publish-aur`、`images`)已实现并有测试,但还没有在真实发布里跑过;它们依赖真实的机密,只有带标签的发布才会执行。Launchpad PPA 和 APT 仓库的构建、签名脚本仍在产品仓库里,由 `gpg-import`、`fetch-assets` 提供公共部分。首个使用方是 [`pinshuo-mini`](https://github.com/Pinshuo-org/pinshuo-mini)。

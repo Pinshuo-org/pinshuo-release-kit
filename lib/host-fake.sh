@@ -39,3 +39,13 @@ host_asset_upload() {
   mkdir -p "$FAKE_RELEASES/$tag"
   cp "$@" "$FAKE_RELEASES/$tag/"
 }
+
+host_release_tags() {
+  local d
+  for d in "$FAKE_RELEASES"/*/; do
+    [ -d "$d" ] || continue
+    [ -e "${d}.draft" ] && continue
+    [ -e "${d}.prerelease" ] && continue
+    basename "$d"
+  done | sort -rV
+}
