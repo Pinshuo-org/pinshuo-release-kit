@@ -1,2 +1,4 @@
 source-path=SCRIPTDIR
 external-sources=true
+# A && B || die 里 die 会退出,不是 if-then-else 的误用。
+disable=SC2015
