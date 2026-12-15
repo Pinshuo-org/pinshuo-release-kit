@@ -31,7 +31,7 @@ bin/release verify-assets --tag v1.2.3 --version 1.2.3 --expect .release/assets.
 | `publish-aur` | 把 PKGBUILD 的新版本推到 AUR 包:写入版本和校验和、在 Arch 容器里生成 `.SRCINFO`、提交推送;`--dry-run` 只生成;缺 `AUR_SSH_PRIVATE_KEY` 就跳过 |
 | `apt-repo` | 用一批 deb 生成已签名的 APT 仓库静态文件(`dists/`、`pool/`、公钥、安装说明首页) |
 | `upload-ppa` | 给源码包签名并用 dput 传到 Launchpad PPA(`--dry-run` 只模拟) |
-| `images` | `build` 和 `push`:按清单构建容器镜像、推版本号和 `latest` 两个标签 |
+| `images` | `build` 和 `push`:按清单构建容器镜像、推版本号和 `latest` 两个标签;清单第四列可选,写 `KEY=VALUE` 作为 `--build-arg` |
 
 每个子命令用 `--help` 看参数。期望清单的格式写在 [`cmd/verify-assets.sh`](cmd/verify-assets.sh) 的开头。
 

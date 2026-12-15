@@ -20,7 +20,7 @@
 
 ## 命令
 
-- `tests/run.sh`:全部本地测试(当前 85 项通过)。
+- `tests/run.sh`:全部本地测试(当前 86 项通过)。
 - `shellcheck -x bin/release lib/*.sh cmd/*.sh tests/run.sh`:与 CI 同一条检查。
 
 ## 约定

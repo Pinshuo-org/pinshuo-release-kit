@@ -289,16 +289,20 @@ cat >"$tmp/images.conf" <<MANIFEST
 # name | containerfile | licenses
 svc-a | a/Containerfile | Apache-2.0 AND CC-BY-4.0
 svc-b | b/Containerfile | GPL-3.0-or-later
+svc-c | c/Containerfile | Apache-2.0 | ENGINE=azure MODE=slim
 MANIFEST
 : >"$calls"
 expect_ok "images: build" withstubs "$release" images build --manifest "$tmp/images.conf" --version 1.2.3 --registry ghcr.io/org --source-url https://github.com/org/repo --context .
 if grep -qF 'podman build -f a/Containerfile --label org.opencontainers.image.source=https://github.com/org/repo --label org.opencontainers.image.version=1.2.3 --label org.opencontainers.image.licenses=Apache-2.0 AND CC-BY-4.0 -t ghcr.io/org/svc-a:1.2.3 .' "$calls" \
-  && grep -qF -- '-t ghcr.io/org/svc-b:1.2.3 .' "$calls"; then ok "images: build arguments and order"; else bad "images: build arguments and order"; cat "$calls"; fi
+  && grep -qF -- '-t ghcr.io/org/svc-b:1.2.3 .' "$calls" \
+  && grep -qF 'podman build -f c/Containerfile --build-arg ENGINE=azure --build-arg MODE=slim --label' "$calls"; then ok "images: build arguments and order"; else bad "images: build arguments and order"; cat "$calls"; fi
 : >"$calls"
 expect_ok "images: push with login" env REGISTRY_USER=bot REGISTRY_TOKEN=tok PATH="$tmp/bin:$PATH" "$release" images push --manifest "$tmp/images.conf" --version 1.2.3 --registry ghcr.io/org --login-host ghcr.io
 if grep -qx 'podman login ghcr.io -u bot --password-stdin' "$calls" && grep -qx 'stdin=tok' "$calls"; then ok "images: login uses stdin"; else bad "images: login uses stdin"; cat "$calls"; fi
-if [ "$(grep -c '^podman push ' "$calls")" = 4 ] && grep -qx 'podman tag ghcr.io/org/svc-b:1.2.3 ghcr.io/org/svc-b:latest' "$calls"; then ok "images: push version and latest"; else bad "images: push version and latest"; cat "$calls"; fi
+if [ "$(grep -c '^podman push ' "$calls")" = 6 ] && grep -qx 'podman tag ghcr.io/org/svc-b:1.2.3 ghcr.io/org/svc-b:latest' "$calls"; then ok "images: push version and latest"; else bad "images: push version and latest"; cat "$calls"; fi
 expect_fail "images: login without credentials fails" env -u REGISTRY_USER -u REGISTRY_TOKEN PATH="$tmp/bin:$PATH" "$release" images push --manifest "$tmp/images.conf" --version 1.2.3 --registry ghcr.io/org --login-host ghcr.io
+printf 'svc | a/Containerfile | MIT | bad arg\n' >"$tmp/images-bad.conf"
+expect_fail "images: bad build arg" withstubs "$release" images build --manifest "$tmp/images-bad.conf" --version 1.2.3 --registry ghcr.io/org --source-url https://x --context .
 expect_fail "images: bad mode" "$release" images explode
 
 # ---- entry ----
