@@ -300,6 +300,9 @@ if grep -qF 'podman build -f a/Containerfile --label org.opencontainers.image.so
 expect_ok "images: push with login" env REGISTRY_USER=bot REGISTRY_TOKEN=tok PATH="$tmp/bin:$PATH" "$release" images push --manifest "$tmp/images.conf" --version 1.2.3 --registry ghcr.io/org --login-host ghcr.io
 if grep -qx 'podman login ghcr.io -u bot --password-stdin' "$calls" && grep -qx 'stdin=tok' "$calls"; then ok "images: login uses stdin"; else bad "images: login uses stdin"; cat "$calls"; fi
 if [ "$(grep -c '^podman push ' "$calls")" = 6 ] && grep -qx 'podman tag ghcr.io/org/svc-b:1.2.3 ghcr.io/org/svc-b:latest' "$calls"; then ok "images: push version and latest"; else bad "images: push version and latest"; cat "$calls"; fi
+rm -f "$calls"
+expect_ok "images: push --no-latest" env PATH="$tmp/bin:$PATH" "$release" images push --manifest "$tmp/images.conf" --version 1.2.3 --registry ghcr.io/org --no-latest
+if [ "$(grep -c '^podman push ' "$calls")" = 3 ] && ! grep -q ':latest' "$calls"; then ok "images: --no-latest pushes the version only"; else bad "images: --no-latest pushes the version only"; cat "$calls"; fi
 expect_fail "images: login without credentials fails" env -u REGISTRY_USER -u REGISTRY_TOKEN PATH="$tmp/bin:$PATH" "$release" images push --manifest "$tmp/images.conf" --version 1.2.3 --registry ghcr.io/org --login-host ghcr.io
 printf 'svc | a/Containerfile | MIT | bad arg\n' >"$tmp/images-bad.conf"
 expect_fail "images: bad build arg" withstubs "$release" images build --manifest "$tmp/images-bad.conf" --version 1.2.3 --registry ghcr.io/org --source-url https://x --context .

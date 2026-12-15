@@ -2,14 +2,14 @@
 # 按清单构建容器镜像并推送(版本号和 latest 两个标签)
 #
 # 用法: release images build --manifest FILE --version X.Y.Z --registry PREFIX --source-url URL [--context DIR]
-#       release images push  --manifest FILE --version X.Y.Z --registry PREFIX [--login-host HOST]
+#       release images push  --manifest FILE --version X.Y.Z --registry PREFIX [--login-host HOST] [--no-latest]
 #
 # 清单每行 "镜像名 | Containerfile 路径 | 许可证表达式 [| 构建参数]",# 开头和空行忽略。镜像的完整名字是 PREFIX/镜像名:标签,
 # 例如 PREFIX 为 ghcr.io/pinshuo-org。清单的顺序就是构建和推送的顺序。
 # 第四列可选:空格分隔的 KEY=VALUE,每个变成一个 --build-arg(同一个 Containerfile 按参数构建出不同的镜像时用,例如 ENGINE=azure)。
 # build:每个镜像用 podman build,加 org.opencontainers.image.{source,version,licenses} 三个标签,标签是 X.Y.Z。
 # push:给了 --login-host 时,先用环境变量 REGISTRY_USER 和 REGISTRY_TOKEN 登录(口令走标准输入);
-#       再对每个镜像推 X.Y.Z,打上 latest 再推 latest。冒烟测试等产品相关的检查在 build 和 push 之间由调用方做。
+#       再对每个镜像推 X.Y.Z,打上 latest 再推 latest。--no-latest 只推 X.Y.Z(预发布和测试发布用,不动用户在用的 latest)。冒烟测试等产品相关的检查在 build 和 push 之间由调用方做。
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"
@@ -27,6 +27,7 @@ registry=""
 source_url=""
 context="."
 login_host=""
+no_latest=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --manifest) manifest="${2:?--manifest needs a file}"; shift 2 ;;
@@ -35,6 +36,7 @@ while [ $# -gt 0 ]; do
     --source-url) source_url="${2:?--source-url needs a value}"; shift 2 ;;
     --context) context="${2:?--context needs a directory}"; shift 2 ;;
     --login-host) login_host="${2:?--login-host needs a value}"; shift 2 ;;
+    --no-latest) no_latest=1; shift ;;
     -h | --help) print_usage "$0"; exit 0 ;;
     *) die "images: unknown option '$1'" ;;
   esac
@@ -87,6 +89,7 @@ else
   fi
   for name in "${names[@]}"; do
     podman push "${registry}/${name}:${version}"
+    [ "$no_latest" = 1 ] && continue
     podman tag "${registry}/${name}:${version}" "${registry}/${name}:latest"
     podman push "${registry}/${name}:latest"
   done
