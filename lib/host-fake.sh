@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 测试用的假适配层:发布就是目录 $FAKE_RELEASES/<tag>/,资产是里面的文件;
-# 目录里有名为 .draft 的文件表示草稿。接口和 lib/host-github.sh 相同。
+# Fake adapter for tests: a release is the directory $FAKE_RELEASES/<tag>/ and its assets are the files in it;
+# a file named .draft in the directory marks a draft. Same interface as lib/host-github.sh.
 
 host_release_exists() {
   [ -d "$FAKE_RELEASES/$1" ] || return 1

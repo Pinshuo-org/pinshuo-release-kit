@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# 把 PKGBUILD 的新版本推到 AUR 包(版本和校验和写进副本,.SRCINFO 在 Arch 容器里生成)
+# Push a new PKGBUILD version to AUR packages (version and checksum written into a copy; .SRCINFO generated in an Arch container)
 #
-# 用法: release publish-aur --version X.Y.Z --source-url URL --package AUR包名=PKGBUILD路径... [选项]
+# Usage: release publish-aur --version X.Y.Z --source-url URL --package AUR_NAME=PKGBUILD_PATH... [options]
 #
-#   --version X.Y.Z      发布的版本(标签对应的版本号)
-#   --source-url URL     源码包地址,其中的 {version} 换成版本号;所有包共用这一份源码
-#   --package NAME=FILE  AUR 包名和仓库里的 PKGBUILD 路径,可重复
-#   --tarball FILE       用这个文件算校验和,不下载(本地试用)
-#   --work DIR           工作目录,默认 ./release-aur;每次先清空
-#   --image IMAGE        生成 .SRCINFO 用的容器镜像,默认 docker.io/library/archlinux:latest
-#   --git-name NAME      推送到 AUR 时的提交者名字(推送必填)
-#   --git-email EMAIL    推送到 AUR 时的提交者邮箱(推送必填)
-#   --aur-url URL        AUR 的 SSH 地址前缀,默认 ssh://aur@aur.archlinux.org(测试用)
-#   --dry-run            只在工作目录里生成 PKGBUILD 和 .SRCINFO,什么都不推,也不需要私钥
+#   --version X.Y.Z      Version to publish (the version of the tag)
+#   --source-url URL     Source package URL; {version} is replaced by the version; all packages share this one source
+#   --package NAME=FILE  AUR package name and the PKGBUILD path in the repository; repeatable
+#   --tarball FILE       Compute the checksum from this file instead of downloading (for local trials)
+#   --work DIR          Work directory, default ./release-aur; emptied on each run
+#   --image IMAGE       Container image used to generate .SRCINFO; default docker.io/library/archlinux:latest
+#   --git-name NAME     Committer name when pushing to AUR (required for pushing)
+#   --git-email EMAIL   Committer email when pushing to AUR (required for pushing)
+#   --aur-url URL       AUR SSH URL prefix; default ssh://aur@aur.archlinux.org (for testing)
+#   --dry-run           Only generate PKGBUILD and .SRCINFO in the work directory; push nothing and do not need the key
 #
-# 环境变量:AUR_SSH_PRIVATE_KEY(AUR 账号的 SSH 私钥内容)。不带 --dry-run 时缺了就打通知并以 0 退出(跳过)。
-# 私钥写到临时文件(权限 600,结束后删除)。PKGBUILD 里的 pkgver、pkgrel(置 1)、sha256sums 被替换;仓库里的文件不动。
-# 没有改动(PKGBUILD 和 .SRCINFO 与 AUR 上一样)时不提交。需要 podman、curl、git;推送还需要 ssh。
+# Environment: AUR_SSH_PRIVATE_KEY (the SSH private key of the AUR account). Without --dry-run, if it is missing, prints a notice and exits 0 (skipped).
+# The key is written to a temporary file (mode 600, deleted afterwards). pkgver, pkgrel (set to 1) and sha256sums in the PKGBUILD are replaced; the repository's files are untouched.
+# No commit if nothing changed (PKGBUILD and .SRCINFO the same as on AUR). Needs podman, curl and git; pushing also needs ssh.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"
@@ -65,7 +65,7 @@ if [ "$dry" = 0 ]; then
   [ -n "$git_name" ] && [ -n "$git_email" ] || die "publish-aur: pushing needs --git-name and --git-email"
 fi
 
-# 上一次容器里 chown 过的文件在宿主上是子 uid,普通 rm 删不掉。
+# Files chowned inside the container last time map to a sub-uid on the host, so a plain rm cannot delete them.
 rm -rf "$work" 2>/dev/null || podman unshare rm -rf "$work"
 mkdir -p "$work"
 work="$(cd "$work" && pwd)"

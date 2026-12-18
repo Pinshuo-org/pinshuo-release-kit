@@ -1,6 +1,6 @@
-# 发布工具的检查:shellcheck 加本地测试(用假适配层,不联网,不需要 gh)。
-# 每次推送到 main、每个拉取请求、手动触发各跑一遍。
-# 工作流只在 GitHub 上跑(github.server_url 判断),中转库(Gitea)不跑。
+# Release tool checks: shellcheck plus local tests (with the fake adapter; no network and no gh needed).
+# Runs on every push to main, every pull request, and on manual trigger.
+# The workflow only runs on GitHub (checked with github.server_url); the relay repository (Gitea) skips it.
 name: ci
 
 on:
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      # apt-repo 的测试要 apt-ftparchive 和 dpkg-deb;缺了测试会跳过,所以这里确保装上。
+      # The apt-repo tests need apt-ftparchive and dpkg-deb; if they are missing the tests are skipped, so install them here.
       - name: tools for the apt-repo tests
         run: sudo apt-get install -y -qq --no-install-recommends apt-utils >/dev/null
       - name: shellcheck

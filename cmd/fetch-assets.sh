@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# 把发布上匹配的资产下载到目录;没有也不算失败
+# Download the matching assets of a release to a directory; having none is not a failure
 #
-# 用法: release fetch-assets --dir DIR --pattern PATTERN... (--tag TAG | --all-published)
+# Usage: release fetch-assets --dir DIR --pattern PATTERN... (--tag TAG | --all-published)
 #
-# --tag TAG          只从这个发布下载。
-# --all-published    从所有已正式发布(非草稿、非预发布)的发布下载,例如收齐历史版本的 deb 来重建 APT 仓库。
-# 某个发布里没有匹配的资产时只打一行提示,继续下一个;只有参数错误或平台命令失败才返回非 0。
-# 下载完后打印目录内容。
+# --tag TAG          Download only from this release.
+# --all-published    Download from all published releases (not drafts or pre-releases), e.g. to collect all past debs to rebuild an APT repository.
+# If a release has no matching asset, print one line and continue with the next; only argument errors or platform command failures return non-zero.
+# Prints the directory contents after downloading.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"

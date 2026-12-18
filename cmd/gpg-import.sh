@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# 把环境变量里的 GPG 私钥导入一个新的钥匙环,并写出签名要用的变量
+# Import the GPG private key in an environment variable into a new keyring, and write the variables needed for signing
 #
-# 用法: release gpg-import --key-env VAR [--pass-env VAR] --home DIR --env-file FILE
+# Usage: release gpg-import --key-env VAR [--pass-env VAR] --home DIR --env-file FILE
 #
-# --key-env   存放 ASCII 私钥的环境变量名(例如 APT_GPG_PRIVATE_KEY)。
-# --pass-env  存放口令的环境变量名,可以不给;变量为空表示密钥没有口令。
-# --home      新钥匙环目录(权限 700),稍后作为 GNUPGHOME 使用。
-# --env-file  写出一个可以 source 的文件,定义 GNUPGHOME、GPG_KEY(第一把私钥的指纹)、
-#             GPG_PASSPHRASE_FILE(有口令时是口令文件路径,权限 600,否则为空)。
-# 私钥和口令不会打印出来。
+# --key-env   Name of the environment variable holding the ASCII private key (e.g. APT_GPG_PRIVATE_KEY).
+# --pass-env  Name of the environment variable holding the passphrase; optional. An empty variable means the key has no passphrase.
+# --home      New keyring directory (mode 700), used later as GNUPGHOME.
+# --env-file  Writes a file that can be sourced, defining GNUPGHOME, GPG_KEY (fingerprint of the first private key),
+#             GPG_PASSPHRASE_FILE (passphrase file path if there is a passphrase, mode 600; otherwise empty).
+# The private key and passphrase are never printed.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"

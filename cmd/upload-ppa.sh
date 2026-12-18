@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# 给源码包签名,并用 dput 传到 Launchpad PPA
+# Sign a source package and upload it to a Launchpad PPA with dput
 #
-# 用法: release upload-ppa --ppa ppa:账号/名字 --key KEYID --dir DIR --source NAME [选项]
+# Usage: release upload-ppa --ppa ppa:owner/name --key KEYID --dir DIR --source NAME [options]
 #
-#   --ppa      目标 PPA,例如 ppa:owner/name。
-#   --key      签名用的 GPG 密钥(要已经在当前的 GNUPGHOME 里)。这把密钥的指纹要先登记到 Launchpad 账号上,
-#              而且账号要有这个 PPA 的上传权限;否则 Launchpad 会拒收或悄悄丢弃。
-#   --dir      源码包的输出目录;其中每个 NAME_*_source.changes 各上传一次。
-#   --source   源码包名(决定找哪些 .changes 文件)。
-#   --passphrase-file  密钥有口令时的口令文件。
-#   --dry-run  只签名并让 dput 模拟(--simulate),不真的上传。
-# 需要:devscripts(debsign)、dput、gnupg。
+#   --ppa      Target PPA, e.g. ppa:owner/name.
+#   --key      GPG key used for signing (must already be in the current GNUPGHOME). Its fingerprint must first be registered on the Launchpad account,
+#              and the account must have upload rights to this PPA; otherwise Launchpad rejects or silently discards the upload.
+#   --dir      Output directory of the source package; each NAME_*_source.changes in it is uploaded once.
+#   --source   Source package name (decides which .changes files are used).
+#   --passphrase-file  Passphrase file, if the key has a passphrase.
+#   --dry-run  Only sign, and have dput simulate (--simulate) instead of uploading.
+# Requires: devscripts (debsign), dput, gnupg.
 #
-# 上传之后 Launchpad 会发邮件(给密钥的邮箱)说收下或拒收;构建结果在 PPA 页面上。Launchpad 不收同名同版本的第二次上传:
-# 要重传,把源码包的修订号加一,并沿用第一次的 orig。生成源码包不在本命令里,由产品自己的脚本完成。
+# After the upload, Launchpad emails the key's address to say whether it was accepted or rejected; build results are on the PPA page. Launchpad does not accept a second upload of the same name and version:
+# to re-upload, increase the source package revision by one and keep the first orig. Generating the source package is not done by this command; the product's own script does it.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"
@@ -52,7 +52,7 @@ gpg_cmd=(gpg --batch --pinentry-mode loopback)
 
 for c in "${changes[@]}"; do
   echo "signing $(basename "$c")"
-  # -S:只签源码包;--no-conf:不读用户的 devscripts 配置,结果不随机器变。
+  # -S: sign the source package only; --no-conf: do not read the user's devscripts config, so the result does not depend on the machine.
   debsign --no-conf -S -k"$key" -p"${gpg_cmd[*]}" "$c"
   if [ "$dry" = 1 ]; then
     dput --simulate "$ppa" "$c"

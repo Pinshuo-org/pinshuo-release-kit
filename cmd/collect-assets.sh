@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# 按通配符找到恰好一个文件,复制到目标目录(可改名)
+# Find exactly one file matching a glob, copy it to the destination directory (optionally renamed)
 #
-# 用法: release collect-assets --dest DIR [--label TEXT] [--rename NAME] GLOB...
+# Usage: release collect-assets --dest DIR [--label TEXT] [--rename NAME] GLOB...
 #
-# 所有 GLOB 匹配到的文件合起来必须恰好一个,多了或少了都失败;
-# 这样构建产物的名字变了(或多出调试包)时会立刻发现,而不是悄悄漏掉或多传。
-# --rename 把复制后的文件改成 NAME(NAME 里不能有斜杠)。--label 只用在报错里,默认 asset。
-# GLOB 要加引号传进来,由本命令展开。
+# The files matched by all GLOBs together must be exactly one; too many or too few fails.
+# This way, a change in the build output name (or an extra debug package) is noticed at once, instead of silently missing or over-uploading a file.
+# --rename renames the copied file to NAME (NAME must not contain a slash). --label is only used in error messages; default asset.
+# Pass GLOBs quoted; this command expands them.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"

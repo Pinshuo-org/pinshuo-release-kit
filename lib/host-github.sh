@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# GitHub 适配层:用 gh 命令操作发布(release)。用 source 加载。
+# GitHub adapter: operates releases with the gh command. Load with source.
 #
-# 约定:换一个发布平台,就写一份提供下面这些函数的 lib/host-<名字>.sh,
-# 用 RELEASE_HOST=<名字> 选择。子命令只调用这些函数,不直接调用 gh。
+# Convention: to use another release platform, write a lib/host-<name>.sh that provides the functions below,
+# and select it with RELEASE_HOST=<name>. Subcommands only call these functions, never gh directly.
 #
-#   host_release_exists TAG          发布存在(草稿也算)就打印一行说明并返回 0,否则返回非 0
-#   host_release_summary TAG         打印一行 "地址 draft=是否草稿"
-#   host_asset_names TAG             每行打印一个资产名
-#   host_asset_download TAG DIR PATTERN...   把匹配的资产下载到 DIR(同名覆盖)
-#   host_asset_upload TAG FILE...    上传文件到发布(同名替换)
-#   host_release_tags                每行打印一个已正式发布(非草稿、非预发布)的标签,新的在前
+#   host_release_exists TAG          If the release exists (drafts count), prints one line and returns 0; otherwise returns non-zero
+#   host_release_summary TAG         Prints one line: "URL draft=whether it is a draft"
+#   host_asset_names TAG             Prints one asset name per line
+#   host_asset_download TAG DIR PATTERN...   Downloads matching assets to DIR (overwriting same-named files)
+#   host_asset_upload TAG FILE...    Uploads files to the release (replacing same-named assets)
+#   host_release_tags                Prints one published (not draft, not pre-release) tag per line, newest first
 #
-# gh 用 GH_TOKEN 登录,用 GH_REPO 决定仓库(owner/name)。
+# gh logs in with GH_TOKEN and uses GH_REPO to choose the repository (owner/name).
 
 host_release_exists() {
   gh release view "$1" --json tagName,isDraft \

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 把脚本里带标记的版本变量写成发布的版本号
+# Write the version variable marked in a script with the release version
 #
-# 用法: release stamp-version --file FILE --out FILE --version X.Y.Z [--var NAME] [--marker TEXT]
+# Usage: release stamp-version --file FILE --out FILE --version X.Y.Z [--var NAME] [--marker TEXT]
 #
-# 把形如  NAME="任意值" # TEXT...  的那一行改成  NAME="X.Y.Z" # TEXT...,其余内容原样保留。
-# --var 默认 DEFAULT_VERSION,--marker 默认 release-stamp。写完会回读核对,没改到就失败。
-# 输出文件权限设为 0755。只做替换;语法检查等产品自己的检查留在调用方。
+# Changes a line of the form  NAME="any value" # TEXT...  into  NAME="X.Y.Z" # TEXT..., everything else is kept as is.
+# --var defaults to DEFAULT_VERSION, --marker defaults to release-stamp. After writing, the file is read back to check; fails if nothing was changed.
+# The output file gets mode 0755. Only does the replacement; syntax checks and other product-specific checks stay with the caller.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"

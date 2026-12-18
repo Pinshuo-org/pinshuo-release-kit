@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 把目录里的文件挂到发布上(同名替换)
+# Attach the files in a directory to a release (same-named assets are replaced)
 #
-# 用法: release upload-assets --tag TAG (--dir DIR | --file FILE...)
+# Usage: release upload-assets --tag TAG (--dir DIR | --file FILE...)
 #
-# --dir:上传 DIR 里的所有普通文件,DIR 里没有文件就失败。--file(可重复):只上传指定的文件。
-# 具体怎么上传由发布平台适配层决定。
+# --dir: uploads all regular files in DIR; fails if DIR has no files. --file (repeatable): uploads only the given files.
+# How the upload is done is decided by the release platform adapter.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"

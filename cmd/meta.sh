@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# 校验标签,算出版本号和检出用的 ref
+# Validate the tag, and work out the version and the ref to check out
 #
-# 用法: release meta [--tag TAG] [--output FILE]
+# Usage: release meta [--tag TAG] [--output FILE]
 #
-# 有 TAG:必须符合 RELEASE_TAG_RE(默认 ^v[0-9]+\.[0-9]+\.[0-9]+$),并且发布已经存在
-#        (草稿也行;这里不创建发布)。输出 tag=TAG、version=去掉 v 的版本号、ref=refs/tags/TAG。
-# 无 TAG:只构建,不碰发布。输出 tag=(空)、version=0.0.0-dev、ref=当前提交(GITHUB_SHA 或 HEAD)。
-# 输出是 key=value 行,写到 --output 指定的文件(追加,例如 "$GITHUB_OUTPUT"),不指定就打印。
+# With TAG: it must match RELEASE_TAG_RE (default ^v[0-9]+\.[0-9]+\.[0-9]+$), and the release must already exist
+#        (a draft is fine; this does not create the release). Outputs tag=TAG, version=TAG without the v, ref=refs/tags/TAG.
+# Without TAG: build only, the release is not touched. Outputs tag= (empty), version=0.0.0-dev, ref=the current commit (GITHUB_SHA or HEAD).
+# Output is key=value lines, written to the file given by --output (appended, e.g. "$GITHUB_OUTPUT"); printed if --output is not given.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"

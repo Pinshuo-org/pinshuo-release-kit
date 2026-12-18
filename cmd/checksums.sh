@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 为目录里的文件生成 SHA256SUMS
+# Generate SHA256SUMS for the files in a directory
 #
-# 用法: release checksums --dir DIR [--out NAME] PATTERN...
+# Usage: release checksums --dir DIR [--out NAME] PATTERN...
 #
-# 在 DIR 里按 PATTERN(加引号传进来,由本命令展开)匹配文件,把校验和写到 DIR/NAME(默认 SHA256SUMS)。
-# 任何一个 PATTERN 一个文件都没匹配到就失败,避免清单悄悄少了一类文件。
+# Match PATTERN (pass it quoted; this command expands it) against files in DIR, and write the checksums to DIR/NAME (default SHA256SUMS).
+# Fails if any PATTERN matches no file, so the list cannot silently miss a whole group of files.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"

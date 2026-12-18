@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
-# 用一批 .deb 生成已签名的 APT 仓库(静态文件,放在任何 HTTP 服务上都行,例如 GitHub Pages)
+# Build a signed APT repository from a set of .deb files (static files; any HTTP server works, e.g. GitHub Pages)
 #
-# 用法: release apt-repo --debs DIR --out DIR --key KEYID --pool NAME --origin NAME [选项]
+# Usage: release apt-repo --debs DIR --out DIR --key KEYID --pool NAME --origin NAME [options]
 #
-#   --debs DIR             放 .deb 的目录(所有历史版本都放进来:仓库每次整体重建,不保留上一次的状态)
-#   --out DIR              输出目录;必须不存在或为空
-#   --key KEYID            用来签名的 GPG 密钥(要已经在当前的 GNUPGHOME 里)
-#   --passphrase-file FILE 密钥有口令时的口令文件
-#   --pool NAME            pool 下的目录名(pool/main/<首字母>/NAME),一般用源码包名
-#   --origin NAME          Release 里的 Origin(也是 Label 的默认值)
-#   --label NAME           Release 里的 Label,默认同 --origin
-#   --description TEXT     Release 里的 Description,默认 "<origin> packages"
-#   --list-name NAME       安装说明里 sources.list.d 下的文件名(NAME.list),默认 --origin 小写
-#   --keyring-name NAME    公钥文件名(NAME.gpg 和 NAME.asc),默认 "<list-name>-archive-keyring"
-#   --base-url URL         仓库的网址,只用来写首页上的安装说明
-#   --title TEXT           首页标题,默认 "<origin> APT repository"
-#   --note TEXT            首页标题下的一句说明(例如支持的发行版)
-#   --install LINE         首页安装说明里 apt update 之后追加的一行,可重复;原样写入
+#   --debs DIR             Directory with the .deb files (put in every version: the repository is rebuilt in full each time, nothing from the last build is kept)
+#   --out DIR              Output directory; must not exist or must be empty
+#   --key KEYID            GPG key used for signing (must already be in the current GNUPGHOME)
+#   --passphrase-file FILE Passphrase file, if the key has a passphrase
+#   --pool NAME            Directory name under pool (pool/main/<initial>/NAME), usually the source package name
+#   --origin NAME          Origin in Release (also the default for Label)
+#   --label NAME           Label in Release; default: same as --origin
+#   --description TEXT     Description in Release; default "<origin> packages"
+#   --list-name NAME       File name under sources.list.d in the install instructions (NAME.list); default: --origin in lowercase
+#   --keyring-name NAME    Public key file name (NAME.gpg and NAME.asc); default "<list-name>-archive-keyring"
+#   --base-url URL         Repository URL; only used for the install instructions on the home page
+#   --title TEXT           Home page title; default "<origin> APT repository"
+#   --note TEXT            One-line note under the title (e.g. supported distributions)
+#   --install LINE         Line added after "apt update" in the home page install instructions; repeatable; written as is
 #
-# 产物:
-#   pool/main/<首字母>/NAME/*.deb
-#   dists/stable/{Release,InRelease,Release.gpg}、dists/stable/main/binary-<架构>/{Packages,Packages.gz,Release}
-#   <keyring-name>.gpg(二进制公钥,放到 /usr/share/keyrings/)和 <keyring-name>.asc
-#   index.html(安装说明)、.nojekyll
-# 需要:apt-utils(apt-ftparchive)、gnupg。
+# Output:
+#   pool/main/<initial>/NAME/*.deb
+#   dists/stable/{Release,InRelease,Release.gpg}, dists/stable/main/binary-<arch>/{Packages,Packages.gz,Release}
+#   <keyring-name>.gpg (binary public key, to put in /usr/share/keyrings/) and <keyring-name>.asc
+#   index.html (install instructions), .nojekyll
+# Requires: apt-utils (apt-ftparchive), gnupg.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"
@@ -89,7 +89,7 @@ cp "${files[@]}" "$out/$pooldir/"
 gpg_sign=(gpg --batch --yes --local-user "$key")
 [ -z "$passfile" ] || gpg_sign+=(--pinentry-mode loopback --passphrase-file "$passfile")
 
-# 写进 HTML 的文字转义 & < >。用 sed:bash 5.2 起替换串里的 & 有特殊含义,换版本行为不同。
+# Escape & < > in text written into HTML. Uses sed: since bash 5.2 a & in a replacement string has a special meaning, so the behaviour differs by version.
 html() {
   printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
 }
@@ -102,7 +102,7 @@ mapfile -t archs < <(printf '%s\n' "${archs[@]}" | sort -u)
 for arch in "${archs[@]}"; do
   dir="dists/$suite/$component/binary-$arch"
   mkdir -p "$dir"
-  # Packages 只列这个架构的包(架构为 all 的包两边都列)。
+  # Packages lists only this architecture's packages (packages for architecture all are listed in both).
   apt-ftparchive --arch "$arch" packages "$pooldir" >"$dir/Packages"
   gzip -9kf "$dir/Packages"
   cat >"$dir/Release" <<REL
@@ -147,7 +147,7 @@ gpg --batch --yes --armor --export "$key" >"$keyring.asc"
   done
   echo '</pre>'
 } >index.html
-# 不让 GitHub Pages 用 Jekyll 处理(它会忽略下划线开头的文件)。
+# Stop GitHub Pages from running Jekyll (it ignores files whose names start with an underscore).
 touch .nojekyll
 
 echo "repository written to $out:"

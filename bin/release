@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 发布工具的统一入口:release <子命令> [参数]。
-# 子命令是 cmd/ 下的脚本;和发布平台(GitHub 等)打交道的部分在 lib/host-<名字>.sh,
-# 用环境变量 RELEASE_HOST 选择,默认 github。
+# Entry point of the release tool: release <subcommand> [args].
+# Subcommands are the scripts under cmd/. The parts that talk to the release platform (GitHub, etc.) live in lib/host-<name>.sh,
+# selected with the RELEASE_HOST environment variable; the default is github.
 set -euo pipefail
 
 root="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
@@ -9,9 +9,9 @@ export RELEASE_KIT_ROOT="$root"
 
 usage() {
   cat <<EOF
-用法: release <子命令> [参数]
+Usage: release <subcommand> [args]
 
-子命令:
+Subcommands:
 EOF
   for f in "$root"/cmd/*.sh; do
     name="$(basename "$f" .sh)"
@@ -20,9 +20,9 @@ EOF
   done
   cat <<EOF
 
-环境变量:
-  RELEASE_HOST   发布平台适配层,默认 github(lib/host-<名字>.sh)
-  各子命令用 --help 查看参数。
+Environment:
+  RELEASE_HOST   release platform adapter, default github (lib/host-<name>.sh)
+  Run each subcommand with --help to see its options.
 EOF
 }
 

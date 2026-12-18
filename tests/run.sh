@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 本地测试:用假适配层(lib/host-fake.sh)跑每个子命令的成功和失败情形。不联网,不需要 gh。
-# 用法: tests/run.sh
-# shellcheck disable=SC2015,SC1091,SC2012  # ok/bad 不会失败;动态 source 和 ls 在测试里无害
+# Local tests: run each subcommand's success and failure cases with the fake adapter (lib/host-fake.sh). No network and no gh needed.
+# Usage: tests/run.sh
+# shellcheck disable=SC2015,SC1091,SC2012  # ok/bad never fail; the dynamic source and ls are harmless in tests
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,7 +18,7 @@ fail=0
 ok() { pass=$((pass + 1)); echo "ok   $1"; }
 bad() { fail=$((fail + 1)); echo "FAIL $1"; }
 
-# expect_ok NAME CMD... / expect_fail NAME CMD...(失败时的输出放到 $tmp/out)
+# expect_ok NAME CMD... / expect_fail NAME CMD... (on failure, the output goes to $tmp/out)
 expect_ok() {
   local name="$1"; shift
   if "$@" >"$tmp/out" 2>&1; then ok "$name"; else bad "$name"; sed 's/^/     /' "$tmp/out"; fi
@@ -27,7 +27,7 @@ expect_fail() {
   local name="$1"; shift
   if "$@" >"$tmp/out" 2>&1; then bad "$name (should have failed)"; else ok "$name"; fi
 }
-expect_out() { # NAME TEXT:上一条命令的输出里要有 TEXT
+expect_out() { # NAME TEXT: the output of the previous command must contain TEXT
   if grep -qF -- "$2" "$tmp/out"; then ok "$1"; else bad "$1 (missing: $2)"; sed 's/^/     /' "$tmp/out"; fi
 }
 
@@ -99,7 +99,7 @@ expect_fail "verify: tampered asset fails checksum" "$release" verify-assets --t
   --checksums SHA256SUMS --download '*.exe' --download '*.rpm' --download SHA256SUMS --work "$tmp/dl2"
 expect_fail "upload: empty dir fails" "$release" upload-assets --tag v1.2.3 --dir "$tmp/empty"
 
-# ---- stage 3: channel helpers (假工具放在 $tmp/bin,调用记录在 $tmp/calls) ----
+# ---- stage 3: channel helpers (fake tools in $tmp/bin, calls recorded in $tmp/calls) ----
 mkdir -p "$tmp/bin"
 calls="$tmp/calls"
 mkdir -p "$tmp/aurrepos" "$tmp/empty"
@@ -131,7 +131,7 @@ login = abc" COPR_PROJECT=owner/proj PATH="$tmp/bin:$PATH" "$release" publish-co
 grep -qx 'copr-cli buildscm --clone-url https://x/y.git --commit v1.2.3 --type git --method make_srpm --spec p.spec owner/proj' "$calls" && ok "copr: copr-cli arguments" || { bad "copr: copr-cli arguments"; cat "$calls"; }
 [ "$(stat -c %a "$tmp/home/.config/copr")" = 600 ] && grep -q '^login = abc' "$tmp/home/.config/copr" && ok "copr: config written with mode 600" || bad "copr: config written with mode 600"
 
-# publish-aur(podman、curl、git 都是假的或带记录的包装;AUR 用本地裸仓库代替)
+# publish-aur (podman, curl and git are fakes or recording wrappers; the AUR is replaced by local bare repositories)
 mkdir -p "$tmp/aurbin"
 cat >"$tmp/aurbin/podman" <<PODMAN
 #!/usr/bin/env bash
@@ -187,7 +187,7 @@ expect_ok "aur: unchanged push" env AUR_SSH_PRIVATE_KEY=SECRETKEY PATH="$tmp/aur
 expect_out "aur: reports up to date" "already up to date"
 [ "$(git -C "$tmp/aurrepos/demo.git" rev-list --count master)" = 1 ] && ok "aur: no second commit when unchanged" || bad "aur: no second commit when unchanged"
 
-# gpg-import(需要本机有 gpg)
+# gpg-import (needs gpg on this machine)
 if command -v gpg >/dev/null; then
   gh1="$(mktemp -d)"
   chmod 700 "$gh1"
@@ -209,7 +209,7 @@ else
   echo "skip gpg-import tests (no gpg)"
 fi
 
-# fetch-assets 和 upload-assets --file
+# fetch-assets and upload-assets --file
 export FAKE_RELEASES="$tmp/releases3"
 mkdir -p "$FAKE_RELEASES"/{v1.0.0,v1.1.0,v1.2.0,v2.0.0,v3.0.0-rc1}
 echo a >"$FAKE_RELEASES/v1.0.0/p_1.0.0_amd64.deb"
@@ -228,7 +228,7 @@ expect_ok "upload: single file" "$release" upload-assets --tag v1.2.0 --file "$t
 [ -f "$FAKE_RELEASES/v1.2.0/orig.tar.xz" ] && ok "upload: single file arrived" || bad "upload: single file arrived"
 expect_fail "upload: missing file fails" "$release" upload-assets --tag v1.2.0 --file "$tmp/nope"
 
-# upload-ppa(debsign、dput 是假的,gpg 用真的但不会被调用)
+# upload-ppa (debsign and dput are fakes; gpg is real but is not called)
 for tool in debsign dput; do
   printf '#!/usr/bin/env bash\necho "%s $*" >>"%s"\n' "$tool" "$calls" >"$tmp/bin/$tool"
   chmod +x "$tmp/bin/$tool"
@@ -246,7 +246,7 @@ expect_fail "ppa: bad target rejected" withstubs "$release" upload-ppa --ppa own
 expect_fail "ppa: no matching changes fails" withstubs "$release" upload-ppa --ppa ppa:owner/name --key ABCD --dir "$tmp/ppa" --source nothing
 expect_fail "ppa: --source is required" withstubs "$release" upload-ppa --ppa ppa:owner/name --key ABCD --dir "$tmp/ppa"
 
-# apt-repo(需要 apt-ftparchive、dpkg-deb、gpg;本机没有就跳过)
+# apt-repo (needs apt-ftparchive, dpkg-deb and gpg; skipped on this machine if they are missing)
 if command -v apt-ftparchive >/dev/null && command -v dpkg-deb >/dev/null && command -v gpg >/dev/null; then
   mkdir -p "$tmp/debs2"
   for p in demo-fcitx5 demo-ibus; do

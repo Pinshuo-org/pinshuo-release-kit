@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 各子命令共用的函数。用 source 加载,不要直接运行。
-# 需要 RELEASE_KIT_ROOT(由 bin/release 设置)。
+# Functions shared by the subcommands. Load with source; do not run directly.
+# Needs RELEASE_KIT_ROOT (set by bin/release).
 
-# GitHub Actions 里用注解格式,别处用普通文字。
+# Under GitHub Actions, uses the annotation format; elsewhere plain text.
 err() {
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
     printf '::error::%s\n' "$*" >&2
@@ -24,7 +24,7 @@ die() {
   exit 1
 }
 
-# 加载发布平台适配层,提供 host_* 函数(见 lib/host-github.sh 的说明)。
+# Load the release platform adapter, which provides the host_* functions (see the header of lib/host-github.sh).
 load_host() {
   local host="${RELEASE_HOST:-github}"
   local file="$RELEASE_KIT_ROOT/lib/host-$host.sh"
@@ -33,13 +33,13 @@ load_host() {
   . "$file"
 }
 
-# 打印某个子命令文件头部的用法说明(从第 3 行起、到第一个非注释行为止)。
+# Print the usage text from the header of a subcommand file (from line 3 to the first non-comment line).
 print_usage() {
   sed -n '3,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$1"
 }
 
-# require_env LABEL VAR... :这些环境变量都非空返回 0;缺了就打一条通知并返回 1。
-# 渠道发布命令用它实现"缺机密或变量就跳过,不让整个发布失败"。
+# require_env LABEL VAR...: returns 0 if these environment variables are all non-empty; otherwise prints a notice and returns 1.
+# Channel release commands use it to skip (instead of failing the whole release) when a secret or variable is missing.
 require_env() {
   local label="$1"
   shift

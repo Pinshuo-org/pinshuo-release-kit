@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# 核对发布上的资产名都在,并校验下载文件的 SHA256SUMS
+# Check that the release's asset names are all present, and verify the downloaded files against SHA256SUMS
 #
-# 用法: release verify-assets --tag TAG --version X.Y.Z --expect FILE
+# Usage: release verify-assets --tag TAG --version X.Y.Z --expect FILE
 #                             [--checksums NAME --download PATTERN... [--work DIR]]
 #
-# --expect 指向期望清单,每行 "种类 | 说明 | 模式",# 开头和空行忽略:
-#   literal | Windows 安装器 | pinshuo-mini-{version}-windows-x86_64-setup.exe
+# --expect points to the expected list, one "kind | description | pattern" per line; lines starting with # and blank lines are ignored:
+#   literal | Windows installer | pinshuo-mini-{version}-windows-x86_64-setup.exe
 #   regex   | fcitx5 RPM     | ^pinshuo-mini-fcitx5-{version_re}-[0-9]+[.]x86_64[.]rpm$
-# 模式里 {version} 换成版本号,{version_re} 换成把点转成 [.] 的版本号(给 regex 用)。
-# literal 要求有一个资产名与之完全相同,regex 要求有一个资产名匹配(ERE)。缺哪条就报哪条的说明,最后统一失败。
-# 给了 --checksums:再把 --download 指定的资产下载到 --work(默认临时目录),在那里运行 sha256sum -c。
+# In patterns, {version} is replaced by the version, and {version_re} by the version with dots turned into [.] (for regex).
+# literal requires an asset name exactly equal to it; regex requires an asset name matching it (ERE). Each missing item is reported with its description, and the command fails at the end.
+# With --checksums: also downloads the --download assets to --work (default a temporary directory) and runs sha256sum -c there.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"

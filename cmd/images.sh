@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# 按清单构建容器镜像并推送(版本号和 latest 两个标签)
+# Build container images from a manifest and push them (version and latest tags)
 #
-# 用法: release images build --manifest FILE --version X.Y.Z --registry PREFIX --source-url URL [--context DIR]
+# Usage: release images build --manifest FILE --version X.Y.Z --registry PREFIX --source-url URL [--context DIR]
 #       release images push  --manifest FILE --version X.Y.Z --registry PREFIX [--login-host HOST] [--no-latest]
 #
-# 清单每行 "镜像名 | Containerfile 路径 | 许可证表达式 [| 构建参数]",# 开头和空行忽略。镜像的完整名字是 PREFIX/镜像名:标签,
-# 例如 PREFIX 为 ghcr.io/pinshuo-org。清单的顺序就是构建和推送的顺序。
-# 第四列可选:空格分隔的 KEY=VALUE,每个变成一个 --build-arg(同一个 Containerfile 按参数构建出不同的镜像时用,例如 ENGINE=azure)。
-# build:每个镜像用 podman build,加 org.opencontainers.image.{source,version,licenses} 三个标签,标签是 X.Y.Z。
-# push:给了 --login-host 时,先用环境变量 REGISTRY_USER 和 REGISTRY_TOKEN 登录(口令走标准输入);
-#       再对每个镜像推 X.Y.Z,打上 latest 再推 latest。--no-latest 只推 X.Y.Z(预发布和测试发布用,不动用户在用的 latest)。冒烟测试等产品相关的检查在 build 和 push 之间由调用方做。
+# Each manifest line is "image | Containerfile path | license expression [| build args]"; lines starting with # and blank lines are ignored. The full image name is PREFIX/image:tag,
+# e.g. PREFIX ghcr.io/pinshuo-org. The manifest order is the build and push order.
+# The optional fourth column is space-separated KEY=VALUE, each becoming a --build-arg (for building different images from the same Containerfile, e.g. ENGINE=azure).
+# build: builds each image with podman build, adding the labels org.opencontainers.image.{source,version,licenses}; the tag is X.Y.Z.
+# push: if --login-host is given, logs in first with the environment variables REGISTRY_USER and REGISTRY_TOKEN (password on stdin);
+#       then pushes X.Y.Z for each image, tags it latest and pushes latest. --no-latest pushes only X.Y.Z (for pre-releases and test releases, so the latest tag users rely on is untouched). Product-specific checks such as smoke tests are run by the caller between build and push.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"
@@ -53,7 +53,7 @@ trim() {
   printf '%s' "${s%"${s##*[![:space:]]}"}"
 }
 
-# 读清单,填充三个数组
+# Read the manifest and fill the four arrays
 names=()
 files=()
 licenses=()

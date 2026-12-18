@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# 检查渠道发布需要的机密和变量是否都配置了
+# Check that the secrets and variables a channel release needs are all configured
 #
-# 用法: release configured --label TEXT [--output FILE] VAR...
+# Usage: release configured --label TEXT [--output FILE] VAR...
 #
-# VAR 是环境变量名。都非空就输出 enabled=true,否则打一条通知并输出 enabled=false;两种情况都返回 0,
-# 后续步骤用 enabled 决定要不要跑,缺配置不让整个发布失败。输出写到 --output(追加,例如 "$GITHUB_OUTPUT"),不指定就打印。
+# VAR is an environment variable name. If all are non-empty, outputs enabled=true; otherwise prints a notice and outputs enabled=false. Both cases return 0, so later steps use enabled to decide whether to run, and missing configuration does not fail the whole release. Output is appended to --output (e.g. "$GITHUB_OUTPUT"); if --output is not given it is printed.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"

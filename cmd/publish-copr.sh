@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 让 Fedora COPR 从标签构建 RPM,并等结果
+# Have Fedora COPR build the RPM from the tag, and wait for the result
 #
-# 用法: release publish-copr --clone-url URL --commit REF --spec PATH
+# Usage: release publish-copr --clone-url URL --commit REF --spec PATH
 #
-# 环境变量:COPR_CONFIG(copr-cli 配置文件的内容)和 COPR_PROJECT(owner/project)。缺任何一个就打通知并以 0 退出(跳过)。
-# 把配置写到 ~/.config/copr(权限 600),用 pipx 装 copr-cli,再按 git 方式提交构建:COPR 克隆 URL,
-# 在 REF 上用仓库的 .copr/Makefile 做源码 RPM(make_srpm),按 PATH 的 spec 构建。构建失败时本命令失败。
+# Environment: COPR_CONFIG (the content of the copr-cli config file) and COPR_PROJECT (owner/project). If either is missing, prints a notice and exits 0 (skipped).
+# Writes the config to ~/.config/copr (mode 600), installs copr-cli with pipx, then submits a git-based build: COPR clones the URL,
+# builds a source RPM at REF with the repository's .copr/Makefile (make_srpm), then builds from the PATH spec. If the build fails, this command fails.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 . "$RELEASE_KIT_ROOT/lib/common.sh"
